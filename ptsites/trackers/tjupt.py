@@ -28,6 +28,10 @@ class MainClass(NexusPHP, ReseedPasskey):
     CONFIRM: Final = {'action': 'confirm'}
     CANCEL: Final = {'action': 'cancel'}
     IGNORE_TITLE = '您正在下载或做种的种子被删除'
+    MESSAGES_API_URL: Final = '/api/v2/messages?box=1&read=unread'
+    MESSAGE_DETAIL_API_URL: Final = '/api/v2/messages/{}'
+    MESSAGE_LINK_URL: Final = '/v2/messages/{}'
+    API_HEADERS: Final = {'X-TJUPT-Request': '1'}
     USER_CLASSES: Final = {
         'uploaded': [5368709120000, 53687091200000],
         'days': [336, 924]
@@ -38,7 +42,7 @@ class MainClass(NexusPHP, ReseedPasskey):
         return [
             Work(
                 # url='/attendance.php',
-                url='/',
+                url='/usercp.php',
                 method=self.sign_in_by_get,
                 # succeed_regex=['今日已签到'],
                 succeed_regex=['欢迎'],
@@ -59,13 +63,6 @@ class MainClass(NexusPHP, ReseedPasskey):
     def details_selector(self) -> dict:
         selector = super().details_selector
         net_utils.dict_merge(selector, {
-            'detail_sources': {
-                'default': {
-                    'elements': {
-                        'bar': '#info_block > tbody > tr > td',
-                    }
-                }
-            },
             'details': {
                 'uploaded': {
                     'regex': (r'(上[传傳]量|Uploaded).*?([\d.]+ ?[ZEPTGMK]?i?B)', 2)
@@ -190,7 +187,59 @@ class MainClass(NexusPHP, ReseedPasskey):
         return None
 
     def get_messages(self, entry: SignInEntry, config: dict) -> None:
-        self.get_nexusphp_messages(entry, config, ignore_title=self.IGNORE_TITLE)
+        messages_url = urljoin(entry['url'], self.MESSAGES_API_URL)
+        message_box_response = self.request(entry, 'get', messages_url, headers=self.API_HEADERS)
+        message_box_network_state = check_network_state(entry, messages_url, message_box_response)
+        if message_box_network_state != NetworkState.SUCCEED:
+            entry.fail_with_prefix(f'Can not read message box! url:{messages_url}')
+            return
+
+        try:
+            payload = message_box_response.json()
+            messages = payload.get('data') if isinstance(payload, dict) else None
+        except ValueError:
+            messages = None
+        if not isinstance(messages, list):
+            entry.fail_with_prefix(f'Can not parse message box! url:{messages_url}')
+            return
+
+        failed = False
+        for message in messages:
+            if not isinstance(message, dict) or message.get('unread') is False:
+                continue
+            message_id = message.get('id')
+            title = str(message.get('subject') or '')
+            message_link = (
+                urljoin(entry['url'], self.MESSAGE_LINK_URL.format(message_id))
+                if message_id is not None
+                else messages_url
+            )
+            if message_id is not None:
+                detail_url = urljoin(entry['url'], self.MESSAGE_DETAIL_API_URL.format(message_id))
+                detail_response = self.request(entry, 'get', detail_url, headers=self.API_HEADERS)
+                detail_network_state = check_network_state(entry, detail_url, detail_response)
+                if detail_network_state != NetworkState.SUCCEED:
+                    message_body = 'Can not read message body!'
+                    failed = True
+                else:
+                    try:
+                        detail_payload = detail_response.json()
+                        detail_data = detail_payload.get('data') if isinstance(detail_payload, dict) else None
+                    except ValueError:
+                        detail_data = None
+                    raw_body = detail_data.get('body') if isinstance(detail_data, dict) else None
+                    if raw_body is None:
+                        raw_body = message.get('excerpt')
+                    message_body = str(raw_body).strip() if raw_body is not None else 'Can not find message body!'
+            else:
+                message_body = str(message.get('excerpt') or 'Can not find message body!').strip()
+
+            if self.IGNORE_TITLE and re.match(self.IGNORE_TITLE, title):
+                logger.info(f'\nIgnore Title: {title}\nLink: {message_link}\n{message_body}')
+                continue
+            entry['messages'] = entry.get('messages', '') + f'\nTitle: {title}\nLink: {message_link}\n{message_body}'
+        if failed:
+            entry.fail_with_prefix('Can not read message body!')
 
     def handle_hr(self, hr):
         return str(100 - int(hr))
