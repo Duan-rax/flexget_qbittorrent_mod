@@ -45,21 +45,21 @@ class MainClass(PrivateTorrent):
                     'regex': 'Downloaded.+?([\\d.]+ [ZEPTGMK]?B)'
                 },
                 'share_ratio': {
-                    'regex': r'Ratio\s*</div>\s*(?:<[^>]+>\s*</[^>]+>\s*)?(-|[\d,.]+)',
+                    'regex': r'Ratio\s*</div>\s*(?:Ratio\s*)?(?:<[^>]+>\s*)*(-|[\d,.]+)',
                     'handle': handle_infinite
                 },
                 'points': {
-                    'regex': r'Bonus Points\s*</div>\s*(?:<[^>]+>\s*</[^>]+>\s*)?([\d,.]+)'
+                    'regex': r'Bonus Points\s*</div>\s*(?:<[^>]+>\s*)*([\d,.]+)'
                 },
                 'join_date': {
                     'regex': r'Joined.*?<time[^>]+datetime=["\'](\d{4}-\d{2}-\d{2})',
                     'handle': handle_join_date
                 },
                 'seeding': {
-                    'regex': (r'Active Torrents\s*</div>\s*(?:<[^>]+>\s*</[^>]+>\s*)?([\d,]+).*?([\d,]+)', 1)
+                    'regex': (r'Active Torrents[^<]*</div>\s*(?:<[^>]+>\s*)*([\d,]+)\s*(?:<[^>]+>\s*)*([\d,]+)', 1)
                 },
                 'leeching': {
-                    'regex': (r'Active Torrents\s*</div>\s*(?:<[^>]+>\s*</[^>]+>\s*)?([\d,]+).*?([\d,]+)', 2)
+                    'regex': (r'Active Torrents[^<]*</div>\s*(?:<[^>]+>\s*)*([\d,]+)\s*(?:<[^>]+>\s*)*([\d,]+)', 2)
                 },
                 'hr': None
             }
